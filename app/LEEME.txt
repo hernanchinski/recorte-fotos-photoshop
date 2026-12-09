@@ -1,0 +1,24 @@
+RECORTE AUTOMATICO DE FOTOS - Photoshop 2025 (Windows y Mac)
+
+INSTALACION (una sola vez)
+1. Cerrar Photoshop.
+2. Copiar el archivo "Recorte automatico.jsx" y la carpeta "RecorteFotos"
+   (las dos cosas juntas) a la carpeta de scripts de Photoshop:
+     Windows: C:\Program Files\Adobe\Adobe Photoshop 2025\Presets\Scripts
+     Mac:     Aplicaciones > Adobe Photoshop 2025 > Presets > Scripts
+   (Windows puede pedir permiso de administrador: aceptar.)
+3. Abrir Photoshop.
+
+USO
+1. Abrir todas las fotos del paciente.
+2. Archivo > Secuencias de comandos > Recorte automatico.
+3. Revisar. Si una foto no quedo bien: Ctrl+Z (Cmd+Z en Mac) en esa foto.
+4. Guardar como siempre.
+
+ATAJO DE TECLADO (opcional)
+Ventana > Acciones > Crear accion nueva, elegir una tecla (ej. F2), Grabar,
+ejecutar Archivo > Secuencias de comandos > Recorte automatico, y Detener.
+
+AJUSTES
+RecorteFotos/ajustes.json permite cambiar, por ejemplo, cuanto se endereza
+el perfil ("angulo_objetivo": mas negativo deja el menton mas arriba).

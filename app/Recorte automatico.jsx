@@ -1,0 +1,109 @@
+// Recorte automatico de fotos de pacientes
+// Procesa TODAS las fotos abiertas en Photoshop: detecta la vista, endereza y recorta.
+// Los cambios quedan en los documentos abiertos (no guarda nada). Cada foto queda
+// como un solo paso en el Historial, asi se puede deshacer con Ctrl/Cmd+Z.
+#target photoshop
+app.bringToFront();
+
+(function () {
+    var ANALISIS_PX = 1600;   // ancho de la copia que se analiza
+
+    var esWin = $.os.indexOf("Windows") !== -1;
+    var carpeta = File($.fileName).parent;
+    var exe = esWin ? File(carpeta + "/RecorteFotos/recorte.exe")
+                    : File(carpeta + "/RecorteFotos/recorte");
+    if (!exe.exists) {
+        alert("No encuentro el programa de analisis:\n" + exe.fsName +
+              "\n\nLa carpeta RecorteFotos tiene que estar junto a este script.");
+        return;
+    }
+    if (app.documents.length === 0) { alert("No hay fotos abiertas."); return; }
+
+    var unidades = app.preferences.rulerUnits;
+    app.preferences.rulerUnits = Units.PIXELS;
+    var dialogos = app.displayDialogs;
+    app.displayDialogs = DialogModes.NO;
+
+    var tmp = Folder(Folder.temp + "/recorte_fotos");
+    if (!tmp.exists) tmp.create();
+    var docs = [], entradas = [], i;
+    for (i = 0; i < app.documents.length; i++) docs.push(app.documents[i]);
+
+    // 1) Exportar una copia chica de cada foto
+    var jpg = new JPEGSaveOptions(); jpg.quality = 10; jpg.embedColorProfile = false;
+    for (i = 0; i < docs.length; i++) {
+        app.activeDocument = docs[i];
+        var d = docs[i].duplicate("recorte_tmp", true);
+        try {
+            if (d.mode !== DocumentMode.RGB) d.changeMode(ChangeMode.RGB);
+            if (d.bitsPerChannel !== BitsPerChannelType.EIGHT) d.bitsPerChannel = BitsPerChannelType.EIGHT;
+            var w = d.width.as("px");
+            if (w > ANALISIS_PX) d.resizeImage(UnitValue(ANALISIS_PX, "px"), null, null, ResampleMethod.BICUBIC);
+            var f = File(tmp + "/foto_" + i + ".jpg");
+            d.saveAs(f, jpg, true, Extension.LOWERCASE);
+            entradas.push(f);
+        } finally {
+            d.close(SaveOptions.DONOTSAVECHANGES);
+        }
+    }
+
+    // 2) Analizar todas juntas
+    var salida = File(tmp + "/resultado.json");
+    if (salida.exists) salida.remove();
+    var q = function (s) { return '"' + s + '"'; };
+    var cmd = q(exe.fsName) + " " + q(salida.fsName);
+    for (i = 0; i < entradas.length; i++) cmd += " " + q(entradas[i].fsName);
+    if (esWin) cmd = '"' + cmd + '"';   // cmd.exe quita el primer y ultimo par de comillas
+    app.system(cmd);
+
+    if (!salida.exists) {
+        restaurar();
+        alert("El programa de analisis no devolvio resultados.\nComando:\n" + cmd);
+        return;
+    }
+    salida.encoding = "UTF-8"; salida.open("r"); var txt = salida.read(); salida.close();
+    var res = eval("(" + txt + ")");
+    if (!(res instanceof Array)) res = [res];
+
+    // 3) Aplicar giro y recorte en cada documento
+    var resumen = [], errores = [];
+    for (i = 0; i < docs.length; i++) {
+        var r = res[i], doc = docs[i];
+        if (!r || !r.ok) { errores.push(doc.name + ": " + (r ? r.error : "sin resultado")); continue; }
+        app.activeDocument = doc;
+        try {
+            doc.suspendHistory("Recorte automatico (" + r.vista + ")", "aplicar(doc, r)");
+            resumen.push(doc.name + ": " + r.vista + ", giro " + (Math.round(r.giro * 10) / 10) + "°");
+        } catch (e) {
+            errores.push(doc.name + ": " + e);
+        }
+    }
+    for (i = 0; i < entradas.length; i++) entradas[i].remove();
+    restaurar();
+
+    var msg = "Fotos procesadas: " + resumen.length + " de " + docs.length + "\n\n" + resumen.join("\n");
+    if (errores.length) msg += "\n\nNo se pudieron procesar:\n" + errores.join("\n");
+    msg += "\n\nRevisalas y guardalas. Para deshacer una: Ctrl/Cmd+Z en esa foto.";
+    alert(msg);
+
+    function restaurar() {
+        app.preferences.rulerUnits = unidades;
+        app.displayDialogs = dialogos;
+    }
+})();
+
+function aplicar(doc, r) {
+    var W0 = doc.width.as("px");
+    var f = W0 / r.ancho;                       // escala analisis -> original
+    if (Math.abs(r.giro) > 0.05) {
+        doc.rotateCanvas(r.giro);               // positivo = horario
+    }
+    // Ajuste fino por redondeo del tamano del lienzo de Photoshop
+    var fx = doc.width.as("px") / (r.ancho_rotado * f);
+    var fy = doc.height.as("px") / (r.alto_rotado * f);
+    var b = r.recorte;
+    var l = Math.max(0, b[0] * f * fx), t = Math.max(0, b[1] * f * fy);
+    var rr = Math.min(doc.width.as("px"), b[2] * f * fx), bb = Math.min(doc.height.as("px"), b[3] * f * fy);
+    doc.crop([UnitValue(Math.round(l), "px"), UnitValue(Math.round(t), "px"),
+              UnitValue(Math.round(rr), "px"), UnitValue(Math.round(bb), "px")]);
+}

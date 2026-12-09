@@ -1,0 +1,53 @@
+name: Armar programa
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            nombre: Windows
+            exe: recorte.exe
+          - os: macos-15-intel
+            nombre: Mac
+            exe: recorte
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias
+        run: pip install -r app/requirements.txt
+      - name: Armar ejecutable
+        working-directory: app
+        run: >
+          pyinstaller --noconfirm --clean --onefile --console --name recorte
+          --collect-all mediapipe --exclude-module jax --exclude-module jaxlib --exclude-module scipy --exclude-module sounddevice
+          --add-data "models${{ runner.os == 'Windows' && ';' || ':' }}models"
+          recorte.py
+      - name: Prueba rapida
+        shell: bash
+        working-directory: app
+        run: |
+          python -c "import numpy as np,cv2; cv2.imwrite('blanco.jpg', np.full((600,900,3),30,np.uint8))"
+          ./dist/${{ matrix.exe }} salida.json blanco.jpg
+          cat salida.json
+          python -c "import json; r=json.load(open('salida.json')); assert r[0]['error']=='No encontre la cara', r"
+      - name: Empaquetar
+        shell: bash
+        working-directory: app
+        run: |
+          mkdir -p "pkg/Recorte automatico"
+          mkdir -p "pkg/Recorte automatico/RecorteFotos"
+          cp dist/${{ matrix.exe }} "pkg/Recorte automatico/RecorteFotos/"
+          cp ajustes.json "pkg/Recorte automatico/RecorteFotos/"
+          cp "Recorte automatico.jsx" LEEME.txt "pkg/Recorte automatico/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Recorte-automatico-${{ matrix.nombre }}
+          path: app/pkg
