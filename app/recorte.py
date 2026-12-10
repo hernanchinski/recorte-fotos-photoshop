@@ -11,7 +11,7 @@ import cv2
 import mediapipe as mp
 from mediapipe.tasks.python import vision, BaseOptions
 
-VERSION = "1.0"
+VERSION = "1.1"
 
 def base_dir():
     if getattr(sys, "frozen", False):
@@ -29,17 +29,19 @@ DEFAULTS = {
     "frente":   {"ojos": 0.489, "menton": 0.935, "ancho_alto": 0.823},
     "tres_cuartos": {"ojos": 0.473, "menton": 0.909, "ancho_alto": 0.827, "nariz_x": 0.756},
     "superior": {"ojos": 0.612, "menton": 0.954, "ancho_alto": 0.765},
-    "perfil":   {"ojos": 0.489, "nariz_x": 0.825, "oreja_ojo_alto": 0.307, "ancho_alto": 0.785,
+    "perfil":   {"ojos": 0.491, "menton": 0.879, "nariz_x": 0.825, "oreja_ojo_alto": 0.307, "ancho_alto": 0.785,
                   # Inclinacion de la linea tragus -> ojo con la cabeza en plano de Frankfort.
                   # Mas negativo = deja el menton mas arriba.
                   "angulo_objetivo": -7.0, "giro_maximo": 15.0},
-    "basal":    {"margen_oreja": 0.01, "alto_ancho": 0.95},
+    "basal":    {"margen_oreja": 0.025, "alto_ancho": 0.95},
     "giro_maximo_frente": 10.0,
 }
 
 def load_settings():
     s = json.loads(json.dumps(DEFAULTS))
     p = os.path.join(exe_dir(), "ajustes.json")
+    if not os.path.exists(p):
+        p = os.path.join(os.path.dirname(exe_dir()), "ajustes.json")
     if os.path.exists(p):
         try:
             u = json.load(open(p, encoding="utf-8"))
@@ -144,7 +146,11 @@ def box_from(cx, top, w, h):
 def classify(mesh, kp):
     if mesh is not None and abs(mesh["yaw"]) <= 50:
         y, p = mesh["yaw"], mesh["pitch"]
-        if p < -30:
+        L = mesh["L"]
+        iod = float(np.hypot(*(L[33] - L[263]))) or 1.0
+        nariz_ojos = (L[1][1] - (L[33][1] + L[263][1]) / 2) / iod
+        # en la basal la punta nasal queda a la altura de los ojos o por encima
+        if nariz_ojos < 0.25 or p < -40:
             return "basal"
         if abs(y) >= 14:
             return "tres_cuartos"
@@ -203,11 +209,16 @@ def plan_profile(kp, S, bgr):
     rot = max(-lim, min(lim, rot))
     d = float(np.hypot(dx, dy))
     pts = dict(eye=eye, nose=nose, ear=ear)
+    gn = gnathion(bgr, eye, mouth, right)
+    if gn is not None:
+        pts["gn"] = gn
     ruler = find_ruler(bgr, nose, eye, right, d)
     def frame(P):
         e, n, er = P["eye"], P["nose"], P["ear"]
-        dd = float(np.hypot(*(e - er)))
-        h = dd / cfg["oreja_ojo_alto"]
+        if "gn" in P:
+            h = (P["gn"][1] - e[1]) / (cfg["menton"] - cfg["ojos"])
+        else:
+            h = float(np.hypot(*(e - er))) / cfg["oreja_ojo_alto"]
         w = h * cfg["ancho_alto"]
         top = e[1] - cfg["ojos"] * h
         if right:
@@ -219,6 +230,43 @@ def plan_profile(kp, S, bgr):
         pts["ruler_a"] = np.array(ruler[:2], float)
         pts["ruler_b"] = np.array(ruler[2:], float)
     return rot, pts, frame, dict(mira="derecha" if right else "izquierda", linea_tragus_ojo=round(th, 1), regla=ruler is not None)
+
+def fg_mask(bgr):
+    """Todo lo que no es fondo negro (piel, barba, pelo claro)."""
+    g = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    H, W = g.shape
+    border = np.r_[g[:H // 20].ravel(), g[:, :W // 30].ravel(), g[:, -W // 30:].ravel()]
+    bg = float(np.percentile(border, 60))
+    m = (cv2.GaussianBlur(g, (0, 0), 2) > bg + 28).astype(np.uint8)
+    return cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+
+def gnathion(bgr, eye, mouth, right):
+    """Punto mas anterior-inferior del menton en la silueta (incluye barba)."""
+    me = mouth[1] - eye[1]
+    if me <= 0:
+        return None
+    m = fg_mask(bgr)
+    H, W = m.shape
+    y0, y1 = int(eye[1]), int(min(H, mouth[1] + 1.3 * me))
+    x0 = int(max(0, mouth[0] - 1.2 * me)); x1 = int(min(W, mouth[0] + 1.2 * me))
+    sub = m[y0:y1, x0:x1]
+    n, lab, st, _ = cv2.connectedComponentsWithStats(sub, 8)
+    if n < 2:
+        return None
+    # componente que contiene la boca
+    my, mx = int(mouth[1]) - y0, int(mouth[0]) - x0
+    k = lab[min(max(my, 0), sub.shape[0] - 1), min(max(mx, 0), sub.shape[1] - 1)]
+    if k == 0:
+        k = 1 + int(np.argmax(st[1:, 4]))
+    ys, xs = np.nonzero(lab == k)
+    ys = ys + y0; xs = xs + x0
+    sgn = 1 if right else -1
+    sel = (ys > mouth[1]) & (sgn * (xs - mouth[0]) > -0.8 * me)
+    if sel.sum() < 10:
+        return None
+    xs, ys = xs[sel], ys[sel]
+    j = int(np.argmax(sgn * xs + ys))
+    return np.array((xs[j], ys[j]), float)
 
 def find_ruler(bgr, nose, eye, right, d):
     """Busca una regla (objeto claro, alto y angosto) delante de la nariz."""
@@ -360,7 +408,13 @@ def inner_rect(W, H, rot_cw, M):
 # ---------------------------------------------------------------- principal
 def analyze(path):
     S = load_settings()
-    bgr = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_COLOR)
+    data = np.fromfile(path, np.uint8)
+    # lectura rapida a tamano reducido (la foto original de la camara es de 7008 px)
+    bgr = cv2.imdecode(data, cv2.IMREAD_REDUCED_COLOR_4)
+    if bgr is None or bgr.shape[1] < 1200:
+        bgr = cv2.imdecode(data, cv2.IMREAD_REDUCED_COLOR_2)
+        if bgr is None or bgr.shape[1] < 1200:
+            bgr = cv2.imdecode(data, cv2.IMREAD_COLOR)
     if bgr is None:
         raise RuntimeError("No pude leer la imagen")
     H, W = bgr.shape[:2]
@@ -392,10 +446,14 @@ def analyze(path):
         rl = min(P["ruler_a"][0], P["ruler_b"][0]); rr = max(P["ruler_a"][0], P["ruler_b"][0])
         mg = 0.02 * (box[2] - box[0])
         box[0] = min(box[0], rl - mg); box[2] = max(box[2], rr + mg)
-    box = fit_box(box, W2, H2, inner_rect(W, H, rot, M))
+    # el recorte puede tomar las esquinas que agrega el giro: Photoshop las rellena
+    # con el color de fondo (que el script toma de la foto)
+    box = fit_box(box, W2, H2, [0, 0, W2, H2])
+    g = bgr[:max(2, H // 15)].reshape(-1, 3)
+    fondo = [int(v) for v in np.median(g, 0)[::-1]]  # RGB
     return dict(ok=True, version=VERSION, vista=view, giro=round(rot, 3),
                 ancho=W, alto=H, ancho_rotado=W2, alto_rotado=H2,
-                recorte=[round(v, 2) for v in box], info=info)
+                recorte=[round(v, 2) for v in box], fondo=fondo, info=info)
 
 def main():
     """recorte <entrada.jpg> <salida.json>   o   recorte <salida.json> <a.jpg> <b.jpg> ..."""

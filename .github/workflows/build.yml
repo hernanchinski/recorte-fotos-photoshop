@@ -28,7 +28,7 @@ jobs:
       - name: Armar ejecutable
         working-directory: app
         run: >
-          pyinstaller --noconfirm --clean --onefile --console --name recorte
+          pyinstaller --noconfirm --clean --onedir --console --name recorte
           --collect-all mediapipe --exclude-module jax --exclude-module jaxlib --exclude-module scipy --exclude-module sounddevice
           --add-data "models${{ runner.os == 'Windows' && ';' || ':' }}models"
           recorte.py
@@ -37,26 +37,14 @@ jobs:
         working-directory: app
         run: |
           python -c "import numpy as np,cv2; cv2.imwrite('blanco.jpg', np.full((600,900,3),30,np.uint8))"
-          ./dist/${{ matrix.exe }} salida.json blanco.jpg
+          ./dist/recorte/${{ matrix.exe }} salida.json blanco.jpg
           cat salida.json
           python -c "import json; r=json.load(open('salida.json')); assert r[0]['error']=='No encontre la cara', r"
-      - name: Empaquetar
-        shell: bash
-        working-directory: app
-        run: |
-          mkdir -p "pkg/Recorte automatico"
-          mkdir -p "pkg/Recorte automatico/RecorteFotos"
-          cp dist/${{ matrix.exe }} "pkg/Recorte automatico/RecorteFotos/"
-          cp ajustes.json "pkg/Recorte automatico/RecorteFotos/"
-          cp HCH_recorte_automatico.jsx LEEME.txt "pkg/Recorte automatico/"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Recorte-automatico-${{ matrix.nombre }}
-          path: app/pkg
-      - name: Publicar ejecutable en una rama (para copiarlo a Dropbox)
+      - name: Publicar programa en una rama (para copiarlo a Dropbox)
         shell: bash
         run: |
-          mkdir salida && cp app/dist/${{ matrix.exe }} salida/ && cd salida
-          split -b 90m ${{ matrix.exe }} parte_ && rm ${{ matrix.exe }}
-          git init -q -b bin && git add . && git -c user.name=ci -c user.email=ci@example.com commit -qm "ejecutable ${{ matrix.nombre }}"
+          cd app/dist && tar -czf ../../recorte-${{ matrix.nombre }}.tgz recorte && cd ../..
+          mkdir salida && mv recorte-${{ matrix.nombre }}.tgz salida/ && cd salida
+          split -b 90m recorte-${{ matrix.nombre }}.tgz parte_ && rm recorte-${{ matrix.nombre }}.tgz
+          git init -q -b bin && git add . && git -c user.name=ci -c user.email=ci@example.com commit -qm "programa ${{ matrix.nombre }}"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" bin:bin-${{ matrix.nombre }}
