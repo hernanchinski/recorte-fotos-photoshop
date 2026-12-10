@@ -9,7 +9,7 @@ Cada foto es un solo paso del Historial: Ctrl+Z (Cmd+Z) la deja como estaba.
 INSTALACION (una vez por computadora)
 Ejecutar 00_REINSTALAR_SCRIPTS_correr_una_vez.jsx (Archivo > Secuencias de comandos >
 Explorar...) y reiniciar Photoshop. La carpeta RecorteFotos tiene que quedar junto
-a HCH_recorte_automatico.jsx (adentro estan los programas para Windows y Mac).
+a HCH_recorte_automatico.jsx (adentro estan los programas: win para Windows y mac para Mac).
 
 USO
 Archivo > Secuencias de comandos > HCH_recorte_automatico

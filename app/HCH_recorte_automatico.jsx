@@ -65,6 +65,15 @@ app.bringToFront();
         var cmd = q(exe.fsName) + " " + q(salida.fsName);
         for (var k = 0; k < lista.length; k++) cmd += " " + q(lista[k].fsName);
         if (esWin) cmd = '"' + cmd + '"';   // cmd.exe quita el primer y ultimo par de comillas
+        else {
+            // En Mac el programa tardaba ~25 s: matplotlib le pide a la Mac la lista de
+            // fuentes (system_profiler) en cada ejecucion. Se usa una version vacia.
+            var sinFuentes = Folder(carpeta + "/RecorteFotos/mac/sinfuentes");
+            if (sinFuentes.exists) {
+                try { app.system("chmod +x " + q(sinFuentes.fsName + "/system_profiler")); } catch (e) {}
+                cmd = "PATH=" + q(sinFuentes.fsName) + ':"$PATH" ' + cmd;
+            }
+        }
         app.system(cmd);
         if (!salida.exists) return null;
         salida.encoding = "UTF-8"; salida.open("r"); var txt = salida.read(); salida.close();
@@ -101,7 +110,7 @@ app.bringToFront();
         try {
             RECORTE_DOC = doc; RECORTE_RES = r;
             doc.suspendHistory("Recorte automatico (" + r.vista + ")", "aplicar(RECORTE_DOC, RECORTE_RES)");
-            resumen.push(doc.name + ": " + r.vista + ", giro " + (Math.round(r.giro * 10) / 10) + "°");
+            resumen.push(doc.name + ": " + r.vista + ", giro " + (Math.round(r.giro * 10) / 10) + " grados");
         } catch (e) {
             errores.push(doc.name + ": " + e);
         }
@@ -123,22 +132,44 @@ app.bringToFront();
 
 var RECORTE_DOC, RECORTE_RES;
 function aplicar(doc, r) {
-    var W0 = doc.width.as("px");
+    // Para que sea rapido: primero se recorta un rectangulo apenas mas grande que el
+    // resultado (en la foto sin girar), despues se gira ese pedazo chico y al final
+    // se hace el recorte exacto. Girar la foto entera de 33 MP es lo que mas tarda.
+    var W0 = doc.width.as("px"), H0 = doc.height.as("px");
     var f = W0 / r.ancho;                       // escala analisis -> original
+    var t = r.giro * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+    var cx = r.ancho / 2, cy = r.alto / 2, cx2 = r.ancho_rotado / 2, cy2 = r.alto_rotado / 2;
+    function aOriginal(x, y) {                  // punto del lienzo girado -> foto original (analisis)
+        var dx = x - cx2, dy = y - cy2;
+        return [c * dx + s * dy + cx, -s * dx + c * dy + cy];
+    }
+    var b = r.recorte;
+    var esq = [aOriginal(b[0], b[1]), aOriginal(b[2], b[1]), aOriginal(b[2], b[3]), aOriginal(b[0], b[3])];
+    var mid = aOriginal((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+    var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (var k = 0; k < 4; k++) {
+        x0 = Math.min(x0, esq[k][0]); y0 = Math.min(y0, esq[k][1]);
+        x1 = Math.max(x1, esq[k][0]); y1 = Math.max(y1, esq[k][1]);
+    }
+    var L = Math.max(0, Math.floor(x0 * f) - 4), T = Math.max(0, Math.floor(y0 * f) - 4);
+    var R = Math.min(W0, Math.ceil(x1 * f) + 4), B = Math.min(H0, Math.ceil(y1 * f) + 4);
+    doc.crop([UnitValue(L, "px"), UnitValue(T, "px"), UnitValue(R, "px"), UnitValue(B, "px")]);
+    var pw = doc.width.as("px"), ph = doc.height.as("px");
+    // centro del recorte final respecto del centro del pedazo
+    var vx = mid[0] * f - (L + pw / 2), vy = mid[1] * f - (T + ph / 2);
     if (Math.abs(r.giro) > 0.05) {
         if (r.fondo) {                          // las esquinas nuevas, del color del fondo
-            var c = new SolidColor();
-            c.rgb.red = r.fondo[0]; c.rgb.green = r.fondo[1]; c.rgb.blue = r.fondo[2];
-            app.backgroundColor = c;
+            var col = new SolidColor();
+            col.rgb.red = r.fondo[0]; col.rgb.green = r.fondo[1]; col.rgb.blue = r.fondo[2];
+            app.backgroundColor = col;
         }
         doc.rotateCanvas(r.giro);               // positivo = horario
     }
-    // Ajuste fino por redondeo del tamano del lienzo de Photoshop
-    var fx = doc.width.as("px") / (r.ancho_rotado * f);
-    var fy = doc.height.as("px") / (r.alto_rotado * f);
-    var b = r.recorte;
-    var l = Math.max(0, b[0] * f * fx), t = Math.max(0, b[1] * f * fy);
-    var rr = Math.min(doc.width.as("px"), b[2] * f * fx), bb = Math.min(doc.height.as("px"), b[3] * f * fy);
-    doc.crop([UnitValue(Math.round(l), "px"), UnitValue(Math.round(t), "px"),
+    var Wd = doc.width.as("px"), Hd = doc.height.as("px");
+    var mx = Wd / 2 + (c * vx - s * vy), my = Hd / 2 + (s * vx + c * vy);
+    var w = (b[2] - b[0]) * f, h = (b[3] - b[1]) * f;
+    var l = Math.max(0, mx - w / 2), tp = Math.max(0, my - h / 2);
+    var rr = Math.min(Wd, mx + w / 2), bb = Math.min(Hd, my + h / 2);
+    doc.crop([UnitValue(Math.round(l), "px"), UnitValue(Math.round(tp), "px"),
               UnitValue(Math.round(rr), "px"), UnitValue(Math.round(bb), "px")]);
 }
