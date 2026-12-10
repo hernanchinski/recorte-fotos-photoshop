@@ -118,11 +118,8 @@ app.bringToFront();
     for (i = 0; i < entradas.length; i++) if (entradas[i].name.indexOf("foto_") === 0) entradas[i].remove();
     restaurar();
 
-    var msg = "Fotos procesadas: " + resumen.length + " de " + docs.length + "\n\n" + resumen.join("\n");
-    if (errores.length) msg += "\n\nNo se pudieron procesar:\n" + errores.join("\n");
-    msg += "\n\nTiempo: " + Math.round((new Date().getTime() - t0) / 1000) + " s";
-    msg += "\n\nRevisalas y guardalas. Para deshacer una: Ctrl/Cmd+Z en esa foto.";
-    alert(msg);
+    // Solo avisa si alguna foto no se pudo procesar
+    if (errores.length) alert("No se pudieron procesar:\n" + errores.join("\n"));
 
     function restaurar() {
         app.preferences.rulerUnits = unidades;
