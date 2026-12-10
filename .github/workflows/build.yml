@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     strategy:
@@ -51,3 +53,10 @@ jobs:
         with:
           name: Recorte-automatico-${{ matrix.nombre }}
           path: app/pkg
+      - name: Publicar ejecutable en una rama (para copiarlo a Dropbox)
+        shell: bash
+        run: |
+          mkdir salida && cp app/dist/${{ matrix.exe }} salida/ && cd salida
+          split -b 90m ${{ matrix.exe }} parte_ && rm ${{ matrix.exe }}
+          git init -q -b bin && git add . && git -c user.name=ci -c user.email=ci@example.com commit -qm "ejecutable ${{ matrix.nombre }}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" bin:bin-${{ matrix.nombre }}
