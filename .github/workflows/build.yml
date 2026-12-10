@@ -46,7 +46,7 @@ jobs:
           mkdir -p "pkg/Recorte automatico/RecorteFotos"
           cp dist/${{ matrix.exe }} "pkg/Recorte automatico/RecorteFotos/"
           cp ajustes.json "pkg/Recorte automatico/RecorteFotos/"
-          cp "Recorte automatico.jsx" LEEME.txt "pkg/Recorte automatico/"
+          cp HCH_recorte_automatico.jsx LEEME.txt "pkg/Recorte automatico/"
       - uses: actions/upload-artifact@v4
         with:
           name: Recorte-automatico-${{ matrix.nombre }}

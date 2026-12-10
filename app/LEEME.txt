@@ -1,24 +1,20 @@
-RECORTE AUTOMATICO DE FOTOS - Photoshop 2025 (Windows y Mac)
+RECORTE AUTOMATICO DE FOTOS (HCH_recorte_automatico.jsx) - Photoshop 2025, Windows y Mac
 
-INSTALACION (una sola vez)
-1. Cerrar Photoshop.
-2. Copiar el archivo "Recorte automatico.jsx" y la carpeta "RecorteFotos"
-   (las dos cosas juntas) a la carpeta de scripts de Photoshop:
-     Windows: C:\Program Files\Adobe\Adobe Photoshop 2025\Presets\Scripts
-     Mac:     Aplicaciones > Adobe Photoshop 2025 > Presets > Scripts
-   (Windows puede pedir permiso de administrador: aceptar.)
-3. Abrir Photoshop.
+QUE HACE
+Con todas las fotos del paciente abiertas, detecta cada vista (frente, risa, perfiles,
+tres cuartos, basal, superior, perfil con regla), la endereza y la recorta.
+Los cambios quedan en los documentos abiertos: revisar y guardar.
+Cada foto es un solo paso del Historial: Ctrl+Z (Cmd+Z) la deja como estaba.
+
+INSTALACION (una vez por computadora)
+Ejecutar 00_REINSTALAR_SCRIPTS_correr_una_vez.jsx (Archivo > Secuencias de comandos >
+Explorar...) y reiniciar Photoshop. La carpeta RecorteFotos tiene que quedar junto
+a HCH_recorte_automatico.jsx (adentro estan los programas para Windows y Mac).
 
 USO
-1. Abrir todas las fotos del paciente.
-2. Archivo > Secuencias de comandos > Recorte automatico.
-3. Revisar. Si una foto no quedo bien: Ctrl+Z (Cmd+Z en Mac) en esa foto.
-4. Guardar como siempre.
-
-ATAJO DE TECLADO (opcional)
-Ventana > Acciones > Crear accion nueva, elegir una tecla (ej. F2), Grabar,
-ejecutar Archivo > Secuencias de comandos > Recorte automatico, y Detener.
+Archivo > Secuencias de comandos > HCH_recorte_automatico
+(o grabarlo en una accion con una tecla de funcion).
 
 AJUSTES
-RecorteFotos/ajustes.json permite cambiar, por ejemplo, cuanto se endereza
-el perfil ("angulo_objetivo": mas negativo deja el menton mas arriba).
+RecorteFotos/ajustes.json: "angulo_objetivo" del perfil. Mas negativo deja el menton
+mas arriba; mas positivo lo baja. Valor inicial -7.

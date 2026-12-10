@@ -1,3 +1,4 @@
+// HCH_recorte_automatico.jsx
 // Recorte automatico de fotos de pacientes
 // Procesa TODAS las fotos abiertas en Photoshop: detecta la vista, endereza y recorta.
 // Los cambios quedan en los documentos abiertos (no guarda nada). Cada foto queda
@@ -72,7 +73,8 @@ app.bringToFront();
         if (!r || !r.ok) { errores.push(doc.name + ": " + (r ? r.error : "sin resultado")); continue; }
         app.activeDocument = doc;
         try {
-            doc.suspendHistory("Recorte automatico (" + r.vista + ")", "aplicar(doc, r)");
+            RECORTE_DOC = doc; RECORTE_RES = r;
+            doc.suspendHistory("Recorte automatico (" + r.vista + ")", "aplicar(RECORTE_DOC, RECORTE_RES)");
             resumen.push(doc.name + ": " + r.vista + ", giro " + (Math.round(r.giro * 10) / 10) + "°");
         } catch (e) {
             errores.push(doc.name + ": " + e);
@@ -92,6 +94,7 @@ app.bringToFront();
     }
 })();
 
+var RECORTE_DOC, RECORTE_RES;
 function aplicar(doc, r) {
     var W0 = doc.width.as("px");
     var f = W0 / r.ancho;                       // escala analisis -> original
