@@ -10,6 +10,42 @@ app.bringToFront();
     var t0 = new Date().getTime();
     var ANALISIS_PX = 1600;   // ancho de la copia que se analiza
 
+    function leer(f) {
+        if (!f.exists) return "";
+        f.open("r"); var t = f.read(); f.close(); return t;
+    }
+    function copiarCarpeta(origen, destino) {
+        if (!destino.exists && !destino.create()) return false;
+        var items = origen.getFiles();
+        for (var k = 0; k < items.length; k++) {
+            var it = items[k];
+            if (it instanceof Folder) {
+                if (!copiarCarpeta(it, Folder(destino + "/" + it.name))) return false;
+            } else if (it.name !== "version.txt" && !it.copy(destino + "/" + it.name)) return false;
+        }
+        return true;
+    }
+    function copiaLocal(base) {
+        try {
+            var origen = Folder(base + "/RecorteFotos/win");
+            var raiz = Folder(Folder.userData + "/HCH_RecorteFotos");
+            var dest = Folder(raiz + "/win");
+            var vOrigen = leer(File(origen + "/version.txt"));
+            var exeLocal = File(dest + "/recorte.exe");
+            if (!vOrigen) return null;   // sin version no se copia: usa el de la carpeta
+            if (!exeLocal.exists || leer(File(dest + "/version.txt")) !== vOrigen) {
+                var marca = File(dest + "/version.txt");
+                if (marca.exists) marca.remove();
+                if (!raiz.exists) raiz.create();
+                if (!copiarCarpeta(origen, dest)) return null;
+                File(origen + "/version.txt").copy(dest + "/version.txt");   // al final: copia completa
+            }
+            var aj = File(base + "/RecorteFotos/ajustes.json");
+            if (aj.exists) aj.copy(raiz + "/ajustes.json");
+            return exeLocal.exists ? exeLocal : null;
+        } catch (e) { return null; }
+    }
+
     var esWin = $.os.indexOf("Windows") !== -1;
     var carpeta = File($.fileName).parent;
     var exe = esWin ? File(carpeta + "/RecorteFotos/win/recorte.exe")
@@ -19,6 +55,10 @@ app.bringToFront();
               "\n\nLa carpeta RecorteFotos tiene que estar junto a este script.");
         return;
     }
+    // En Windows el programa se copia al disco de la PC (AppData) y se usa esa copia:
+    // desde una carpeta de red o de Dropbox tarda mucho o no llega a arrancar.
+    // Se vuelve a copiar solo si cambia la version (RecorteFotos/win/version.txt).
+    if (esWin) { var local = copiaLocal(carpeta); if (local) exe = local; }
     if (app.documents.length === 0) { alert("No hay fotos abiertas."); return; }
 
     var unidades = app.preferences.rulerUnits;

@@ -8,10 +8,19 @@ con el lienzo expandido (igual que Imagen > Rotacion de imagen en Photoshop).
 import sys, os, json, math, traceback
 import numpy as np
 import cv2
+# mediapipe importa matplotlib (solo para dibujar) y no se usa: se reemplaza por un
+# modulo vacio para no incluirlo en el programa (menos archivos, arranque mas rapido).
+import types
+class _Vacio(types.ModuleType):
+    def __getattr__(self, n):
+        if n.startswith("__"): raise AttributeError(n)
+        return _Vacio(n)
+for _n in ("matplotlib", "matplotlib.pyplot"):
+    sys.modules.setdefault(_n, _Vacio(_n))
 import mediapipe as mp
 from mediapipe.tasks.python import vision, BaseOptions
 
-VERSION = "1.1"
+VERSION = "1.2"
 
 def base_dir():
     if getattr(sys, "frozen", False):

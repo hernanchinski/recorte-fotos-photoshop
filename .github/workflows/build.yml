@@ -29,7 +29,9 @@ jobs:
         working-directory: app
         run: >
           pyinstaller --noconfirm --clean --onedir --console --name recorte
-          --collect-all mediapipe --exclude-module jax --exclude-module jaxlib --exclude-module scipy --exclude-module sounddevice
+          --exclude-module matplotlib --exclude-module tkinter --exclude-module _tkinter --exclude-module PIL
+          --exclude-module sentencepiece --exclude-module jax --exclude-module jaxlib --exclude-module scipy
+          --exclude-module sounddevice --exclude-module pandas --exclude-module tzdata --exclude-module dateutil --exclude-module IPython
           --add-data "models${{ runner.os == 'Windows' && ';' || ':' }}models"
           recorte.py
       - name: Prueba rapida
@@ -40,6 +42,8 @@ jobs:
           ./dist/recorte/${{ matrix.exe }} salida.json blanco.jpg
           cat salida.json
           python -c "import json; r=json.load(open('salida.json')); assert r[0]['error']=='No encontre la cara', r"
+          python -c "import re; print(re.search(r'^VERSION = \"(.+)\"', open('recorte.py').read(), re.M).group(1), end='')" > dist/recorte/version.txt
+          cat dist/recorte/version.txt; echo; find dist/recorte | wc -l; du -sh dist/recorte
       - name: Publicar programa en una rama (para copiarlo a Dropbox)
         shell: bash
         run: |
