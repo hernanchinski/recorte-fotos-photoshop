@@ -3,10 +3,11 @@
 // Procesa TODAS las fotos abiertas en Photoshop: detecta la vista, endereza y recorta.
 // Los cambios quedan en los documentos abiertos (no guarda nada). Cada foto queda
 // como un solo paso en el Historial, asi se puede deshacer con Ctrl/Cmd+Z.
+// (2026-12-14: muestra una barra de progreso mientras trabaja.)
 #target photoshop
 app.bringToFront();
 
-(function () {
+HCHConBarra("Recorte automatico", function () {
     var t0 = new Date().getTime();
     var ANALISIS_PX = 1600;   // ancho de la copia que se analiza
 
@@ -61,6 +62,11 @@ app.bringToFront();
     if (esWin) { var local = copiaLocal(carpeta); if (local) exe = local; }
     if (app.documents.length === 0) { alert("No hay fotos abiertas."); return; }
 
+    // Barra de progreso: preparar cada foto + analizar + aplicar en cada foto
+    var N = app.documents.length;
+    var prog = HCHProgreso("Recorte automatico", 2 * N + 2);
+    try {
+
     var unidades = app.preferences.rulerUnits;
     app.preferences.rulerUnits = Units.PIXELS;
     var dialogos = app.displayDialogs;
@@ -93,7 +99,17 @@ app.bringToFront();
         try {
             if (docs[i].saved && /\.(jpe?g|png|tiff?)$/i.test(docs[i].fullName.name) && docs[i].fullName.exists)
                 orig = docs[i].fullName;
+            // En Windows, app.system no pasa bien letras con tilde o enie en la ruta
+            // (una carpeta con "anio" con enie llegaba mal y el programa no encontraba la foto).
+            // Si la ruta no es ASCII puro, se usa una copia con nombre simple en la carpeta temporal.
+            if (orig && /[^\x20-\x7E]/.test(orig.fsName)) {
+                var ext = orig.name.replace(/^.*(\.[^\.]+)$/, "$1").toLowerCase();
+                var cp = File(tmp + "/copia_" + i + ext);
+                if (cp.exists) cp.remove();
+                orig = orig.copy(cp) ? cp : null;
+            }
         } catch (e) { orig = null; }
+        prog.paso(i, "Preparando foto " + (i + 1) + " de " + N + "...");
         entradas.push(orig || exportar(i));
     }
 
@@ -120,8 +136,10 @@ app.bringToFront();
         var r = eval("(" + txt + ")");
         return (r instanceof Array) ? r : [r];
     }
+    prog.paso(N, "Analizando " + (N === 1 ? "la foto" : "las " + N + " fotos") + " (puede tardar unos segundos)...");
     var res = analizar(entradas);
     if (!res) {
+        prog.cerrar();
         restaurar();
         alert("El programa de analisis no devolvio resultados.\n" + exe.fsName);
         return;
@@ -135,6 +153,7 @@ app.bringToFront();
         if (Math.abs(rr.ancho / rr.alto - asp) > 0.01 && entradas[i].name.indexOf("foto_") !== 0) rehacer.push(i);
     }
     if (rehacer.length) {
+        prog.paso(N, "Reanalizando " + rehacer.length + " foto(s) girada(s)...");
         var lista = [];
         for (i = 0; i < rehacer.length; i++) { entradas[rehacer[i]] = exportar(rehacer[i]); lista.push(entradas[rehacer[i]]); }
         var res2 = analizar(lista);
@@ -146,6 +165,7 @@ app.bringToFront();
     for (i = 0; i < docs.length; i++) {
         var r = res[i], doc = docs[i];
         if (!r || !r.ok) { errores.push(doc.name + ": " + (r ? r.error : "sin resultado")); continue; }
+        prog.paso(N + 1 + i, "Enderezando y recortando foto " + (i + 1) + " de " + N + "...");
         app.activeDocument = doc;
         try {
             RECORTE_DOC = doc; RECORTE_RES = r;
@@ -155,17 +175,83 @@ app.bringToFront();
             errores.push(doc.name + ": " + e);
         }
     }
-    for (i = 0; i < entradas.length; i++) if (entradas[i].name.indexOf("foto_") === 0) entradas[i].remove();
+    for (i = 0; i < entradas.length; i++) if (/^(foto|copia)_/.test(entradas[i].name)) entradas[i].remove();
+    prog.paso(2 * N + 2, "Listo.");
+    prog.cerrar();
     restaurar();
 
     // Solo avisa si alguna foto no se pudo procesar
     if (errores.length) alert("No se pudieron procesar:\n" + errores.join("\n"));
 
+    } catch (errGeneral) {
+        prog.cerrar();
+        restaurar();
+        alert("Recorte automatico: " + errGeneral + (errGeneral.line ? "\nLinea: " + errGeneral.line : ""));
+        return;
+    }
+
     function restaurar() {
         app.preferences.rulerUnits = unidades;
         app.displayDialogs = dialogos;
     }
-})();
+});
+
+// ---- Barra de progreso ----
+// 2026-12-15: usa la barra NATIVA de Photoshop (app.doProgress), que se ve en Mac y
+// Windows aunque el script este ocupado. La ventanita flotante (palette) no se dibujaba
+// en Photoshop 2027 de Mac; queda solo como plan B si la version no tiene doProgress.
+// Si algo falla al dibujarla, el script sigue igual sin barra.
+var HCH_EN_DOPROGRESS = false;
+function HCHConBarra(titulo, tarea) {
+    if (typeof app.doProgress === "function") {
+        $.global.__hchTarea = tarea;
+        $.global.__hchError = null;
+        HCH_EN_DOPROGRESS = true;
+        try {
+            app.doProgress(titulo, "try { $.global.__hchTarea(); } catch (e) { $.global.__hchError = e; }");
+        } finally {
+            HCH_EN_DOPROGRESS = false;
+        }
+        if ($.global.__hchError) throw $.global.__hchError;
+    } else {
+        tarea();
+    }
+}
+function HCHProgreso(titulo, total) {
+    var w = null, barra = null, texto = null, tot = Math.max(1, total);
+    if (!HCH_EN_DOPROGRESS) {
+        try {
+            w = new Window("palette", titulo);
+            w.orientation = "column"; w.alignChildren = "fill"; w.margins = 14; w.spacing = 8;
+            texto = w.add("statictext", undefined, "Empezando...");
+            texto.characters = 48;
+            barra = w.add("progressbar", undefined, 0, tot);
+            barra.preferredSize = [380, 14];
+            w.show(); w.update();
+        } catch (e) { w = null; }
+    }
+    return {
+        paso: function (valor, mensaje) {
+            if (HCH_EN_DOPROGRESS) {
+                try {
+                    if (mensaje) app.changeProgressText(mensaje);
+                    if (valor !== null && valor !== undefined) app.updateProgress(Math.min(tot, valor), tot);
+                } catch (e0) {}
+                return;
+            }
+            if (!w) return;
+            try {
+                if (valor !== null && valor !== undefined) barra.value = Math.min(barra.maxvalue, valor);
+                if (mensaje) texto.text = mensaje;
+                w.update();
+            } catch (e) {}
+        },
+        total: function (t) { tot = Math.max(1, t); if (w) try { barra.maxvalue = tot; } catch (e) {} },
+        ocultar: function () { if (w) try { w.hide(); } catch (e) {} },
+        mostrar: function () { if (w) try { w.show(); w.update(); } catch (e) {} },
+        cerrar: function () { if (w) try { w.close(); } catch (e) {} w = null; }
+    };
+}
 
 var RECORTE_DOC, RECORTE_RES;
 function aplicar(doc, r) {
