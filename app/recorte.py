@@ -20,7 +20,7 @@ for _n in ("matplotlib", "matplotlib.pyplot"):
 import mediapipe as mp
 from mediapipe.tasks.python import vision, BaseOptions
 
-VERSION = "1.2"
+VERSION = "1.3"
 
 def base_dir():
     if getattr(sys, "frozen", False):
@@ -97,6 +97,30 @@ def face_mesh(rgb):
     pitch = math.degrees(math.atan2(M[2, 1], M[2, 2]))
     return dict(L=L, yaw=yaw, pitch=pitch)
 
+def face_mesh_crop(rgb, box):
+    """La malla a veces no encuentra la cara en la vista superior (cabeza muy inclinada).
+    Se reintenta sobre un recorte alrededor de la cara que encontro BlazeFace."""
+    bx, by, bw, bh = box
+    H, W = rgb.shape[:2]
+    for s, dy in ((1.3, 0), (1.6, 0), (2.0, 0), (1.1, 0.15), (1.3, 0.15)):
+        cx, cy, h = bx + bw / 2, by + bh / 2 + dy * bw, int(s * bw)
+        x0, y0 = int(max(0, cx - h / 2)), int(max(0, cy - h / 2))
+        c = np.ascontiguousarray(rgb[y0:min(H, y0 + h), x0:min(W, x0 + h)])
+        m = face_mesh(c)
+        if m is not None and abs(m["yaw"]) <= 50:
+            m["L"] = m["L"] + (x0, y0)
+            return m
+    return None
+
+def parece_superior(kp, box):
+    """Sin malla: perfil o superior. En la superior se ven los dos ojos y las dos orejas,
+    simetricos respecto de la nariz; en el perfil no."""
+    bw = float(box[2]) or 1.0
+    ojos = abs(kp[0][0] - kp[1][0]) / bw
+    orejas = abs(kp[4][0] - kp[5][0]) / bw
+    centro = abs(kp[2][0] - (kp[4][0] + kp[5][0]) / 2) / bw
+    return ojos > 0.3 and orejas > 0.65 and centro < 0.15
+
 def _det(rgb):
     r = detector().detect(mpimg(rgb))
     if not r.detections:
@@ -152,7 +176,9 @@ def box_from(cx, top, w, h):
     return [cx - w / 2, top, cx + w / 2, top + h]
 
 # ---------------------------------------------------------------- vistas
-def classify(mesh, kp):
+def classify(mesh, kp, superior=False):
+    if superior:
+        return "superior"
     if mesh is not None and abs(mesh["yaw"]) <= 50:
         y, p = mesh["yaw"], mesh["pitch"]
         L = mesh["L"]
@@ -181,6 +207,12 @@ def plan_frontal(view, mesh, S, W, H):
     if a[0] > b[0]:
         a, b = b, a
     roll = ang_deg(a, b)                       # >0: ojo derecho de la foto mas bajo
+    if view == "superior":
+        # en la vista superior los ojos miran hacia abajo: se nivelan las colas de las cejas
+        c1, c2 = (L[46] + L[70]) / 2, (L[276] + L[300]) / 2
+        if c1[0] > c2[0]:
+            c1, c2 = c2, c1
+        roll = ang_deg(c1, c2)
     rot = -roll                                # giro horario positivo en Photoshop: corrige
     lim = S["giro_maximo_frente"]
     rot = max(-lim, min(lim, rot))
@@ -202,6 +234,25 @@ def plan_frontal(view, mesh, S, W, H):
         left = an[0] - fx * w
         return [left, top, left + w, top + h]
     return rot, pts, frame, dict(rodado=round(roll, 2), yaw=round(mesh["yaw"], 1))
+
+def plan_superior_kp(kp, S):
+    """Vista superior sin malla (poco frecuente): ojos y boca de BlazeFace."""
+    a, b = kp[0], kp[1]
+    if a[0] > b[0]:
+        a, b = b, a
+    roll = ang_deg(a, b)
+    lim = S["giro_maximo_frente"]
+    rot = max(-lim, min(lim, -roll))
+    eye = (a + b) / 2
+    chin = kp[3] + (kp[3] - eye) * 0.35
+    cfg = S["superior"]
+    def frame(P):
+        e, c = P["eye"], P["chin"]
+        h = (c[1] - e[1]) / (cfg["menton"] - cfg["ojos"])
+        w = h * cfg["ancho_alto"]
+        top = e[1] - cfg["ojos"] * h
+        return [e[0] - w / 2, top, e[0] + w / 2, top + h]
+    return rot, dict(eye=eye, chin=chin), frame, dict(rodado=round(roll, 2), sin_malla=True)
 
 def plan_profile(kp, S, bgr):
     re, le, nose, mouth, rear, lear = kp
@@ -430,9 +481,14 @@ def analyze(path):
     rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
     mesh = face_mesh(rgb)
     kp = None
+    superior = False
     if mesh is None or abs(mesh["yaw"]) > 50:
         kp = face_kp(rgb)
-    view = classify(mesh, kp)
+        d = _det(rgb)
+        if kp is not None and d is not None and parece_superior(kp, d[1]):
+            superior = True
+            mesh = face_mesh_crop(rgb, d[1])
+    view = classify(mesh, kp, superior)
     if view is None:
         return dict(ok=False, error="No encontre la cara")
     extra_mask = None
@@ -440,6 +496,8 @@ def analyze(path):
         rot, pts, frame, info = plan_profile(kp, S, bgr)
     elif view == "basal":
         rot, pts, frame, info, extra_mask, band = plan_basal(mesh, S, bgr)
+    elif mesh is None:
+        rot, pts, frame, info = plan_superior_kp(kp, S)
     else:
         rot, pts, frame, info = plan_frontal(view, mesh, S, W, H)
     M, W2, H2 = rot_canvas(W, H, rot)
