@@ -43,6 +43,9 @@ HCHConBarra("Recorte automatico", function () {
             }
             var aj = File(base + "/RecorteFotos/ajustes.json");
             if (aj.exists) aj.copy(raiz + "/ajustes.json");
+            // criterio de recorte actualizable (archivo de texto chico)
+            var lg = File(base + "/RecorteFotos/recorte_logica.py"), lgLocal = File(raiz + "/recorte_logica.py");
+            if (lg.exists) lg.copy(lgLocal); else if (lgLocal.exists) lgLocal.remove();
             return exeLocal.exists ? exeLocal : null;
         } catch (e) { return null; }
     }

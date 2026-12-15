@@ -543,5 +543,25 @@ def main():
         json.dump(res if len(ins) > 1 or args[0].lower().endswith(".json") else res[0], f, ensure_ascii=False)
     return 0
 
+def logica_externa():
+    """Si junto al programa (o en la carpeta de arriba) hay un recorte_logica.py, se usa
+    ese archivo en lugar del que viene adentro del programa. Asi el criterio de recorte se
+    puede actualizar cambiando un archivo de texto, sin volver a instalar el programa."""
+    if not getattr(sys, "frozen", False):
+        return None
+    import importlib.util
+    for d in (exe_dir(), os.path.dirname(exe_dir())):
+        p = os.path.join(d, "recorte_logica.py")
+        if os.path.isfile(p):
+            try:
+                spec = importlib.util.spec_from_file_location("recorte_logica", p)
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                return mod
+            except Exception:
+                return None      # si el archivo tiene un error, se usa la logica incluida
+    return None
+
 if __name__ == "__main__":
-    sys.exit(main())
+    ext = logica_externa()
+    sys.exit(ext.main() if ext is not None else main())
