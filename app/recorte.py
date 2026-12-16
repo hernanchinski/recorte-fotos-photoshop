@@ -20,7 +20,7 @@ for _n in ("matplotlib", "matplotlib.pyplot"):
 import mediapipe as mp
 from mediapipe.tasks.python import vision, BaseOptions
 
-VERSION = "1.3"
+VERSION = "1.3.1"
 
 def base_dir():
     if getattr(sys, "frozen", False):
@@ -189,7 +189,10 @@ def classify(mesh, kp, superior=False):
             return "basal"
         if abs(y) >= 14:
             return "tres_cuartos"
-        if p > 9:
+        # superior: cabeza inclinada hacia adelante y menton "acortado" (cerca de la nariz).
+        # Solo con la inclinacion se confundia el frente con risa (la risa la aumenta).
+        bajo = (L[152][1] - L[1][1]) / iod
+        if (p > 9 and bajo < 0.78) or p > 16 or (p > 3 and bajo < 0.62):
             return "superior"
         return "frente"
     if kp is not None:
