@@ -173,6 +173,8 @@ HCHConBarra("Recorte automatico", function () {
         try {
             RECORTE_DOC = doc; RECORTE_RES = r;
             doc.suspendHistory("Recorte automatico (" + r.vista + ")", "aplicar(RECORTE_DOC, RECORTE_RES)");
+            // Zoom "Encajar en pantalla" para ver la foto recortada completa
+            try { app.runMenuItem(charIDToTypeID("FtOn")); } catch (eZoom) {}
             resumen.push(doc.name + ": " + r.vista + ", giro " + (Math.round(r.giro * 10) / 10) + " grados");
         } catch (e) {
             errores.push(doc.name + ": " + e);
@@ -206,12 +208,12 @@ HCHConBarra("Recorte automatico", function () {
 // Si algo falla al dibujarla, el script sigue igual sin barra.
 var HCH_EN_DOPROGRESS = false;
 function HCHConBarra(titulo, tarea) {
-    if (typeof app.doProgress === "function") {
+    if (typeof app.doForcedProgress === "function" || typeof app.doProgress === "function") {
         $.global.__hchTarea = tarea;
         $.global.__hchError = null;
         HCH_EN_DOPROGRESS = true;
         try {
-            app.doProgress(titulo, "try { $.global.__hchTarea(); } catch (e) { $.global.__hchError = e; }");
+            if (typeof app.doForcedProgress === "function") { app.doForcedProgress(titulo, "try { $.global.__hchTarea(); } catch (e) { $.global.__hchError = e; }"); } else { app.doProgress(titulo, "try { $.global.__hchTarea(); } catch (e) { $.global.__hchError = e; }"); }
         } finally {
             HCH_EN_DOPROGRESS = false;
         }
