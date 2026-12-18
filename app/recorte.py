@@ -42,8 +42,8 @@ DEFAULTS = {
                   # Inclinacion de la linea tragus -> ojo con la cabeza en plano de Frankfort.
                   # Mas negativo = deja el menton mas arriba.
                   "angulo_objetivo": -10.0, "giro_maximo": 15.0,
-                  # Espacio minimo detras del tragus, en distancias tragus-ojo (asistentes: mediana 0.49; Hernan pidio un poco mas)
-                  "espacio_atras": 0.6},
+                  # Espacio minimo detras del tragus, en distancias tragus-ojo (asistentes: mediana 0.49; Hernan: ~1 cm libre detras de la oreja)
+                  "espacio_atras": 0.47},
     "basal":    {"margen_oreja": 0.025, "alto_ancho": 0.95},
     "giro_maximo_frente": 10.0,
 }
