@@ -20,7 +20,7 @@ for _n in ("matplotlib", "matplotlib.pyplot"):
 import mediapipe as mp
 from mediapipe.tasks.python import vision, BaseOptions
 
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 
 def base_dir():
     if getattr(sys, "frozen", False):
@@ -41,7 +41,9 @@ DEFAULTS = {
     "perfil":   {"ojos": 0.491, "menton": 0.879, "nariz_x": 0.825, "oreja_ojo_alto": 0.307, "ancho_alto": 0.785,
                   # Inclinacion de la linea tragus -> ojo con la cabeza en plano de Frankfort.
                   # Mas negativo = deja el menton mas arriba.
-                  "angulo_objetivo": -7.0, "giro_maximo": 15.0},
+                  "angulo_objetivo": -7.0, "giro_maximo": 15.0,
+                  # Espacio minimo detras del tragus, en distancias tragus-ojo (asistentes: mediana 0.49; Hernan pidio un poco mas)
+                  "espacio_atras": 0.6},
     "basal":    {"margen_oreja": 0.025, "alto_ancho": 0.95},
     "giro_maximo_frente": 10.0,
 }
@@ -288,7 +290,20 @@ def plan_profile(kp, S, bgr):
             left = n[0] - cfg["nariz_x"] * w
         else:
             left = n[0] - (1 - cfg["nariz_x"]) * w
-        return [left, top, left + w, top + h]
+        box = [left, top, left + w, top + h]
+        # Que quede espacio detras de la oreja: si no alcanza, se amplia el recorte
+        # manteniendo la nariz y los ojos en la misma posicion relativa.
+        atras = cfg.get("espacio_atras", 0) * float(np.hypot(*(e - er)))
+        if right:
+            falta, disp = (er[0] - atras), n[0] - box[0]
+            f = (n[0] - falta) / disp if falta < box[0] and disp > 0 else 1.0
+        else:
+            falta, disp = (er[0] + atras), box[2] - n[0]
+            f = (falta - n[0]) / disp if falta > box[2] and disp > 0 else 1.0
+        if f > 1.0:
+            ax, ay = n[0], e[1]
+            box = [ax + (box[0] - ax) * f, ay + (box[1] - ay) * f, ax + (box[2] - ax) * f, ay + (box[3] - ay) * f]
+        return box
     if ruler is not None:
         pts["ruler_a"] = np.array(ruler[:2], float)
         pts["ruler_b"] = np.array(ruler[2:], float)
