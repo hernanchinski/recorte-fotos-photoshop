@@ -41,7 +41,7 @@ DEFAULTS = {
     "perfil":   {"ojos": 0.491, "menton": 0.879, "nariz_x": 0.825, "oreja_ojo_alto": 0.307, "ancho_alto": 0.785,
                   # Inclinacion de la linea tragus -> ojo con la cabeza en plano de Frankfort.
                   # Mas negativo = deja el menton mas arriba.
-                  "angulo_objetivo": -7.0, "giro_maximo": 15.0,
+                  "angulo_objetivo": -10.0, "giro_maximo": 15.0,
                   # Espacio minimo detras del tragus, en distancias tragus-ojo (asistentes: mediana 0.49; Hernan pidio un poco mas)
                   "espacio_atras": 0.6},
     "basal":    {"margen_oreja": 0.025, "alto_ancho": 0.95},
